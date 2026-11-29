@@ -113,3 +113,37 @@ def match_guide_to_target(
         mismatch_score=mismatch_score,
         minimum_score=minimum_score,
     )
+
+def match_guide_to_targets(
+    guide_sequence: str,
+    target_sequences: list[str],
+    match_score: float = 1.0,
+    mismatch_score: float = 0.0,
+    minimum_score: float = None,
+) -> list[AlignmentResult]:
+    """Match one guide sequence against multiple target sequences.
+
+    Returns one AlignmentResult for each target, preserving input order.
+    """
+    if isinstance(target_sequences, (str, bytes)):
+        raise ValueError("target_sequences must be a list of DNA sequences.")
+
+    if not isinstance(target_sequences, (list, tuple)):
+        raise ValueError("target_sequences must be a list or tuple.")
+
+    if not target_sequences:
+        raise ValueError("At least one target sequence is required.")
+
+    results = []
+
+    for target_sequence in target_sequences:
+        result = match_guide_to_target(
+            guide_sequence=guide_sequence,
+            target_sequence=target_sequence,
+            match_score=match_score,
+            mismatch_score=mismatch_score,
+            minimum_score=minimum_score,
+        )
+        results.append(result)
+
+    return results
