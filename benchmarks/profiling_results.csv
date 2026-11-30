@@ -1,0 +1,5 @@
+target_length,guide_length,execution_device,setup_ms,host_to_device_ms,compute_ms,device_to_host_ms,cpu_fallback_ms,total_ms,reference_verified,fallback_reason
+1000,20,CPU fallback,,,,,1.1208,61.1367,True,No module named 'pyopencl'
+10000,20,CPU fallback,,,,,11.5215,11.7464,True,No module named 'pyopencl'
+50000,20,CPU fallback,,,,,57.6491,57.8457,True,No module named 'pyopencl'
+100000,20,CPU fallback,,,,,120.8173,121.0567,True,No module named 'pyopencl'
