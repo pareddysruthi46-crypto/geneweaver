@@ -1,0 +1,5 @@
+target_length,guide_length,cpu_reference_ms,prototype_ms,execution_device,reference_verified,fallback_reason
+1000,20,3.232,4.454,CPU,,No module named 'pyopencl'
+10000,20,25.078,22.68,CPU,,No module named 'pyopencl'
+50000,20,118.342,123.757,CPU,,No module named 'pyopencl'
+100000,20,275.496,257.513,CPU,,No module named 'pyopencl'
