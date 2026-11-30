@@ -3,11 +3,8 @@
 import argparse
 
 from alignment.baseline import match_guide_to_target
-from backend.errors import (
-    ErrorDetail,
-    ErrorResponse,
-    RequestValidationError,
-)
+from backend.exceptions import handle_exception
+from backend.logging_config import logger
 from backend.schemas import AnalysisRequest, AnalysisResponse, AppConfig
 from backend.serialization import response_to_json
 from backend.validation import validate_analysis_request
@@ -30,24 +27,9 @@ def build_parser() -> argparse.ArgumentParser:
         help="Analysis algorithm",
     )
     parser.add_argument("--request-id", help="Optional request identifier")
-    parser.add_argument(
-        "--match-score",
-        type=float,
-        default=None,
-        help="Score added for each matching base",
-    )
-    parser.add_argument(
-        "--mismatch-score",
-        type=float,
-        default=None,
-        help="Score added for each mismatching base",
-    )
-    parser.add_argument(
-        "--minimum-score",
-        type=float,
-        default=None,
-        help="Minimum weighted alignment score required",
-    )
+    parser.add_argument("--match-score", type=float, default=None)
+    parser.add_argument("--mismatch-score", type=float, default=None)
+    parser.add_argument("--minimum-score", type=float, default=None)
 
     return parser
 
@@ -68,7 +50,14 @@ def main(argv=None) -> int:
     )
 
     try:
-        validated_request = validate_analysis_request(request, AppConfig())
+        validated_request = validate_analysis_request(
+            request, AppConfig()
+        )
+
+        logger.info(
+            "Sequence analysis started",
+            extra={"request_id": validated_request.request_id},
+        )
 
         result = match_guide_to_target(
             validated_request.guide_sequence,
@@ -84,31 +73,22 @@ def main(argv=None) -> int:
             result=result,
             request_id=validated_request.request_id,
         )
+
+        logger.info(
+            "Sequence analysis completed",
+            extra={"request_id": validated_request.request_id},
+        )
+
         print(response_to_json(response))
         return 0
 
-    except RequestValidationError as exc:
-        response = ErrorResponse(
-            message="Request validation failed.",
-            errors=exc.errors,
-            request_id=request.request_id,
-        )
+    except Exception as exc:
+        response = handle_exception(exc, request.request_id)
         print(response_to_json(response))
-        return 2
 
-    except ValueError as exc:
-        response = ErrorResponse(
-            message="Sequence alignment failed.",
-            errors=[
-                ErrorDetail(
-                    code="ALIGNMENT_ERROR",
-                    message=str(exc),
-                    field="guide_sequence",
-                )
-            ],
-            request_id=request.request_id,
-        )
-        print(response_to_json(response))
+        if response.message == "An internal error occurred.":
+            return 1
+
         return 2
 
 
