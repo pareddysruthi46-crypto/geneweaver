@@ -1,4 +1,4 @@
-﻿# GPU Hardware and Acceleration Environment
+# GPU Hardware and Acceleration Environment
 
 ## 1. System Information
 
@@ -71,3 +71,42 @@ as its reliable fallback until a compatible GPU backend is configured and tested
 - PyOpenCL is not installed.
 - PyOpenCL may be evaluated for Intel GPU support if a compatible OpenCL runtime is available.
 - See `docs/GPU_LIBRARY_COMPARISON.md` for the library comparison and recommendations.
+
+## 9. GPU Backend Setup Requirements
+
+GPU acceleration is optional. The core application must work without
+CUDA, PyTorch, CuPy, or PyOpenCL.
+
+To evaluate Intel GPU acceleration:
+
+- Install PyOpenCL using: pip install numpy pyopencl
+- Ensure a compatible Intel OpenCL runtime and driver are installed.
+- Run `python -m gpu.detect_gpu` to check available OpenCL GPU devices.
+- Installing PyOpenCL alone does not guarantee GPU availability.
+
+## 10. CPU Fallback and Execution Verification
+
+The sequence-window implementation attempts to use an available
+OpenCL GPU device. It selects GPU devices rather than OpenCL CPU devices.
+
+If OpenCL is unavailable or GPU execution fails, the implementation
+continues using CPU execution.
+
+Execution results include:
+
+- `execution_device`: device used for computation.
+- `fallback_reason`: reason for CPU fallback, when applicable.
+- `reference_verified`: whether GPU results were checked against
+  the CPU reference when verification was requested.
+
+GPU execution must not be reported as active unless it has been
+successfully verified.
+
+## 11. Current Environment Status
+
+- Intel Iris Xe hardware detection: Successful.
+- NVIDIA CUDA: Not available.
+- PyOpenCL: Not installed.
+- Configured GPU backend: None detected.
+- CPU fallback: Available.
+- GPU acceleration: Not verified.

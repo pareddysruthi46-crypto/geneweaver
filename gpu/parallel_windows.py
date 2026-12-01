@@ -1,4 +1,4 @@
-"""Parallel sequence-window comparison with optional OpenCL acceleration."""
+﻿"""Sequence-window comparison with optional OpenCL GPU acceleration."""
 
 from alignment.validation import validate_dna_sequence
 
@@ -25,8 +25,12 @@ __kernel void compare_windows(
 """
 
 
+class OpenCLVerificationError(RuntimeError):
+    """Raised when OpenCL output differs from the CPU reference."""
+
+
 def cpu_reference_scores(guide_sequence, target_sequence):
-    """Return CPU reference scores for every fixed-length target window."""
+    """Return CPU scores for every fixed-length target window."""
     guide = validate_dna_sequence(guide_sequence)
     target = validate_dna_sequence(target_sequence)
 
@@ -36,61 +40,66 @@ def cpu_reference_scores(guide_sequence, target_sequence):
         )
 
     guide_length = len(guide)
-    scores = []
-
-    for position in range(len(target) - guide_length + 1):
-        window = target[position:position + guide_length]
-        scores.append(
-            sum(a == b for a, b in zip(guide, window))
-        )
-
-    return scores
+    return [
+        sum(a == b for a, b in zip(
+            guide, target[position:position + guide_length]
+        ))
+        for position in range(len(target) - guide_length + 1)
+    ]
 
 
 def _cpu_scores(guide, target):
-    """Backward-compatible internal wrapper for CPU reference scoring."""
+    """Backward-compatible wrapper for CPU reference scoring."""
     return cpu_reference_scores(guide, target)
 
 
+def _select_opencl_gpu(cl):
+    """Select an actual OpenCL GPU device, never an OpenCL CPU device."""
+    gpu_devices = []
+
+    for platform in cl.get_platforms():
+        try:
+            devices = platform.get_devices(
+                device_type=cl.device_type.GPU
+            )
+            gpu_devices.extend(devices)
+        except Exception:
+            # Some OpenCL platforms do not expose GPU devices.
+            continue
+
+    if not gpu_devices:
+        raise RuntimeError("No OpenCL GPU devices found.")
+
+    # Deterministic selection: first GPU in platform/device enumeration order.
+    return gpu_devices[0]
+
+
 def _opencl_scores(guide, target):
-    """Calculate window scores using an available OpenCL device."""
+    """Calculate window scores using a detected OpenCL GPU."""
     import numpy as np
     import pyopencl as cl
 
-    platforms = cl.get_platforms()
-    devices = [
-        device
-        for platform in platforms
-        for device in platform.get_devices()
-    ]
-
-    if not devices:
-        raise RuntimeError("No OpenCL devices found.")
-
-    device = devices[0]
+    device = _select_opencl_gpu(cl)
     context = cl.Context([device])
     queue = cl.CommandQueue(context)
-
     program = cl.Program(context, _OPENCL_KERNEL).build()
 
-    guide_bytes = np.array(
-        [ord(base) for base in guide], dtype=np.int8
-    )
-    target_bytes = np.array(
-        [ord(base) for base in target], dtype=np.int8
-    )
+    guide_bytes = np.frombuffer(guide.encode("ascii"), dtype=np.int8)
+    target_bytes = np.frombuffer(target.encode("ascii"), dtype=np.int8)
 
     window_count = len(target) - len(guide) + 1
     scores = np.empty(window_count, dtype=np.int32)
 
-    mf = cl.mem_flags
+    flags = cl.mem_flags
     guide_buffer = cl.Buffer(
-        context, mf.READ_ONLY | mf.COPY_HOST_PTR, hostbuf=guide_bytes
+        context, flags.READ_ONLY | flags.COPY_HOST_PTR,
+        hostbuf=guide_bytes
     )
     target_buffer = cl.Buffer(
-        context, mf.READ_ONLY | mf.COPY_HOST_PTR, hostbuf=target_bytes
+        context, flags.READ_ONLY | flags.COPY_HOST_PTR,
+        hostbuf=target_bytes
     )
-    score_buffer = cl.Buffer(context, mf.WRITE_ONLY, scores.nbytes)
+    score_buffer = cl.Buffer(context, flags.WRITE_ONLY, scores.nbytes)
 
     program.compare_windows(
         queue,
@@ -103,7 +112,7 @@ def _opencl_scores(guide, target):
     )
 
     cl.enqueue_copy(queue, scores, score_buffer).wait()
-    return scores.tolist(), device.name
+    return scores.tolist(), device.name.strip()
 
 
 def compare_sequence_windows(
@@ -111,10 +120,11 @@ def compare_sequence_windows(
     target_sequence,
     verify_reference=False,
 ):
-    """Compare target windows, optionally checking OpenCL against CPU.
+    """Compare target windows using OpenCL GPU when available.
 
-    Set verify_reference=True to compare accelerated scores with the
-    independent CPU reference implementation.
+    CPU execution is used whenever OpenCL is unavailable or fails.
+    Set verify_reference=True to compare GPU scores with CPU scores.
+    A verification mismatch raises OpenCLVerificationError.
     """
     guide = validate_dna_sequence(guide_sequence)
     target = validate_dna_sequence(target_sequence)
@@ -129,43 +139,36 @@ def compare_sequence_windows(
 
     try:
         scores, device_name = _opencl_scores(guide, target)
-        execution_device = f"OpenCL GPU: {device_name}"
 
         if verify_reference:
             reference_scores = cpu_reference_scores(guide, target)
             if scores != reference_scores:
-                raise RuntimeError(
+                raise OpenCLVerificationError(
                     "OpenCL scores do not match CPU reference scores: "
                     f"OpenCL={scores}, CPU={reference_scores}"
                 )
             reference_verified = True
 
-    except RuntimeError as exc:
-        # A verification mismatch must not silently fall back to CPU.
-        if str(exc).startswith(
-            "OpenCL scores do not match CPU reference scores:"
-        ):
-            raise
-        scores = cpu_reference_scores(guide, target)
-        execution_device = "CPU"
-        fallback_reason = str(exc)
+        execution_device = f"OpenCL GPU: {device_name}"
+
+    except OpenCLVerificationError:
+        raise
 
     except Exception as exc:
         scores = cpu_reference_scores(guide, target)
         execution_device = "CPU"
-        fallback_reason = str(exc)
+        fallback_reason = f"{type(exc).__name__}: {exc}"
 
     best_position = scores.index(max(scores))
     best_matches = scores[best_position]
     alignment_length = len(guide)
     mismatches = alignment_length - best_matches
-    end_position = best_position + alignment_length - 1
 
     return {
         "guide_sequence": guide,
         "target_sequence": target,
         "start_position": best_position,
-        "end_position": end_position,
+        "end_position": best_position + alignment_length - 1,
         "matches": best_matches,
         "mismatches": mismatches,
         "alignment_length": alignment_length,
