@@ -1,15 +1,21 @@
+"""Data models used by the GeneWeaver alignment workflow."""
+
 from dataclasses import dataclass
 from typing import Optional
 
 
 @dataclass
 class SequenceInput:
+    """Store a guide DNA sequence and its target DNA sequence."""
+
     guide_sequence: str
     target_sequence: str
 
 
 @dataclass
 class AlignmentResult:
+    """Store the result and scoring details of a sequence alignment."""
+
     guide_sequence: str
     target_sequence: str
     aligned_guide: Optional[str] = None
@@ -29,16 +35,18 @@ class AlignmentResult:
 
 @dataclass
 class GuideSequence:
-    """Represents a preprocessed guide DNA sequence."""
+    """Represent a validated and preprocessed guide DNA sequence."""
 
     sequence: str
 
     @property
     def length(self) -> int:
+        """Return the number of bases in the guide sequence."""
         return len(self.sequence)
 
     @property
     def gc_content(self) -> float:
+        """Return the fraction of guide bases that are G or C."""
         return (
             (self.sequence.count("G") + self.sequence.count("C"))
             / self.length
@@ -47,16 +55,18 @@ class GuideSequence:
 
 @dataclass
 class TargetSequence:
-    """Represents a preprocessed target DNA sequence."""
+    """Represent a validated and preprocessed target DNA sequence."""
 
     sequence: str
 
     @property
     def length(self) -> int:
+        """Return the number of bases in the target sequence."""
         return len(self.sequence)
 
     @property
     def gc_content(self) -> float:
+        """Return the fraction of target bases that are G or C."""
         return (
             (self.sequence.count("G") + self.sequence.count("C"))
             / self.length
