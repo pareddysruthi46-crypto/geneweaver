@@ -81,6 +81,30 @@ class TestParallelSequenceWindows(unittest.TestCase):
             compare_sequence_windows("ATGX", "ATGC")
 
 
+    def test_batch_size_is_passed_to_opencl(self):
+        with patch("gpu.parallel_windows._opencl_scores") as mock_opencl:
+            mock_opencl.return_value = ([1, 0, 4, 0, 0], "Test Device")
+
+            result = compare_sequence_windows(
+                "ATGC", "TTATGCAA",
+                verify_reference=True,
+                batch_size=2,
+            )
+
+        mock_opencl.assert_called_once_with(
+            "ATGC", "TTATGCAA", batch_size=2
+        )
+        self.assertTrue(result["reference_verified"])
+
+    def test_invalid_batch_size_is_rejected(self):
+        for batch_size in (0, -1, 1.5, True, "10"):
+            with self.subTest(batch_size=batch_size):
+                with self.assertRaisesRegex(
+                    ValueError, "positive integer"
+                ):
+                    compare_sequence_windows(
+                        "ATGC", "TTATGCAA", batch_size=batch_size
+                    )
+
 if __name__ == "__main__":
     unittest.main()
-

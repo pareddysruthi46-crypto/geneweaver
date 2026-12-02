@@ -1,21 +1,25 @@
-﻿"""Sequence-window comparison with optional OpenCL GPU acceleration."""
+"""Sequence-window comparison with optional OpenCL GPU acceleration."""
 
 from alignment.validation import validate_dna_sequence
 
+
+DEFAULT_BATCH_SIZE = 65536
 
 _OPENCL_KERNEL = """
 __kernel void compare_windows(
     __global const char *guide,
     __global const char *target,
     __global int *scores,
-    const int guide_length
+    const int guide_length,
+    const int target_offset
 )
 {
     int position = get_global_id(0);
+    int target_position = target_offset + position;
     int matches = 0;
 
     for (int i = 0; i < guide_length; i++) {
-        if (guide[i] == target[position + i]) {
+        if (guide[i] == target[target_position + i]) {
             matches++;
         }
     }
@@ -27,6 +31,13 @@ __kernel void compare_windows(
 
 class OpenCLVerificationError(RuntimeError):
     """Raised when OpenCL output differs from the CPU reference."""
+
+
+def _validate_batch_size(batch_size):
+    if isinstance(batch_size, bool) or not isinstance(batch_size, int):
+        raise ValueError("Batch size must be a positive integer.")
+    if batch_size <= 0:
+        raise ValueError("Batch size must be a positive integer.")
 
 
 def cpu_reference_scores(guide_sequence, target_sequence):
@@ -64,18 +75,22 @@ def _select_opencl_gpu(cl):
             )
             gpu_devices.extend(devices)
         except Exception:
-            # Some OpenCL platforms do not expose GPU devices.
             continue
 
     if not gpu_devices:
         raise RuntimeError("No OpenCL GPU devices found.")
 
-    # Deterministic selection: first GPU in platform/device enumeration order.
     return gpu_devices[0]
 
 
-def _opencl_scores(guide, target):
-    """Calculate window scores using a detected OpenCL GPU."""
+def _opencl_scores(guide, target, batch_size=DEFAULT_BATCH_SIZE):
+    """Calculate window scores using bounded GPU batches.
+
+    Guide and target data are transferred once. The score buffer is reused
+    for each batch to limit device memory usage.
+    """
+    _validate_batch_size(batch_size)
+
     import numpy as np
     import pyopencl as cl
 
@@ -89,6 +104,7 @@ def _opencl_scores(guide, target):
 
     window_count = len(target) - len(guide) + 1
     scores = np.empty(window_count, dtype=np.int32)
+    buffer_batch_size = min(batch_size, window_count)
 
     flags = cl.mem_flags
     guide_buffer = cl.Buffer(
@@ -99,19 +115,31 @@ def _opencl_scores(guide, target):
         context, flags.READ_ONLY | flags.COPY_HOST_PTR,
         hostbuf=target_bytes
     )
-    score_buffer = cl.Buffer(context, flags.WRITE_ONLY, scores.nbytes)
-
-    program.compare_windows(
-        queue,
-        (window_count,),
-        None,
-        guide_buffer,
-        target_buffer,
-        score_buffer,
-        np.int32(len(guide)),
+    score_buffer = cl.Buffer(
+        context, flags.WRITE_ONLY,
+        buffer_batch_size * np.dtype(np.int32).itemsize
     )
 
-    cl.enqueue_copy(queue, scores, score_buffer).wait()
+    for batch_start in range(0, window_count, batch_size):
+        batch_count = min(batch_size, window_count - batch_start)
+
+        program.compare_windows(
+            queue,
+            (batch_count,),
+            None,
+            guide_buffer,
+            target_buffer,
+            score_buffer,
+            np.int32(len(guide)),
+            np.int32(batch_start),
+        )
+
+        batch_scores = np.empty(batch_count, dtype=np.int32)
+        cl.enqueue_copy(
+            queue, batch_scores, score_buffer
+        ).wait()
+        scores[batch_start:batch_start + batch_count] = batch_scores
+
     return scores.tolist(), device.name.strip()
 
 
@@ -119,13 +147,16 @@ def compare_sequence_windows(
     guide_sequence,
     target_sequence,
     verify_reference=False,
+    batch_size=DEFAULT_BATCH_SIZE,
 ):
     """Compare target windows using OpenCL GPU when available.
 
-    CPU execution is used whenever OpenCL is unavailable or fails.
-    Set verify_reference=True to compare GPU scores with CPU scores.
-    A verification mismatch raises OpenCLVerificationError.
+    GPU work is split into bounded batches. CPU execution is used whenever
+    OpenCL is unavailable or fails. Set verify_reference=True to compare
+    GPU scores with CPU scores.
     """
+    _validate_batch_size(batch_size)
+
     guide = validate_dna_sequence(guide_sequence)
     target = validate_dna_sequence(target_sequence)
 
@@ -138,7 +169,9 @@ def compare_sequence_windows(
     reference_verified = None
 
     try:
-        scores, device_name = _opencl_scores(guide, target)
+        scores, device_name = _opencl_scores(
+            guide, target, batch_size=batch_size
+        )
 
         if verify_reference:
             reference_scores = cpu_reference_scores(guide, target)

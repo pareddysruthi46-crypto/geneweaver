@@ -1,9 +1,15 @@
-"""Profile OpenCL sequence comparison transfer and compute bottlenecks."""
+"""Profile batched OpenCL sequence comparison and data transfers."""
 
 import time
 
 from alignment.validation import validate_dna_sequence
-from gpu.parallel_windows import _OPENCL_KERNEL, cpu_reference_scores
+from gpu.parallel_windows import (
+    DEFAULT_BATCH_SIZE,
+    _OPENCL_KERNEL,
+    _select_opencl_gpu,
+    _validate_batch_size,
+    cpu_reference_scores,
+)
 
 
 def _event_time_ms(event):
@@ -11,12 +17,17 @@ def _event_time_ms(event):
     return (event.profile.end - event.profile.start) / 1_000_000
 
 
-def profile_sequence_comparison(guide_sequence, target_sequence):
-    """Measure OpenCL setup, transfers, kernel compute and total time.
+def profile_sequence_comparison(
+    guide_sequence,
+    target_sequence,
+    batch_size=DEFAULT_BATCH_SIZE,
+):
+    """Measure setup, one-time uploads, batched compute and downloads.
 
     If OpenCL is unavailable, report CPU fallback separately.
-    GPU transfer and compute timings remain None in fallback mode.
     """
+    _validate_batch_size(batch_size)
+
     guide = validate_dna_sequence(guide_sequence)
     target = validate_dna_sequence(target_sequence)
 
@@ -33,17 +44,7 @@ def profile_sequence_comparison(guide_sequence, target_sequence):
 
         setup_start = time.perf_counter()
 
-        platforms = cl.get_platforms()
-        devices = [
-            device
-            for platform in platforms
-            for device in platform.get_devices()
-        ]
-
-        if not devices:
-            raise RuntimeError("No OpenCL devices found.")
-
-        device = devices[0]
+        device = _select_opencl_gpu(cl)
         context = cl.Context([device])
         queue = cl.CommandQueue(
             context,
@@ -53,12 +54,13 @@ def profile_sequence_comparison(guide_sequence, target_sequence):
 
         guide_bytes = np.frombuffer(
             guide.encode("ascii"), dtype=np.int8
-        ).copy()
+        )
         target_bytes = np.frombuffer(
             target.encode("ascii"), dtype=np.int8
-        ).copy()
+        )
 
         window_count = len(target) - len(guide) + 1
+        buffer_batch_size = min(batch_size, window_count)
         scores = np.empty(window_count, dtype=np.int32)
 
         mf = cl.mem_flags
@@ -69,39 +71,53 @@ def profile_sequence_comparison(guide_sequence, target_sequence):
             context, mf.READ_ONLY, target_bytes.nbytes
         )
         score_buffer = cl.Buffer(
-            context, mf.WRITE_ONLY, scores.nbytes
+            context,
+            mf.WRITE_ONLY,
+            buffer_batch_size * np.dtype(np.int32).itemsize,
         )
 
         setup_ms = (time.perf_counter() - setup_start) * 1000
 
-        transfer_start = cl.enqueue_copy(
+        guide_upload = cl.enqueue_copy(
             queue, guide_buffer, guide_bytes
         )
-        target_transfer = cl.enqueue_copy(
+        target_upload = cl.enqueue_copy(
             queue, target_buffer, target_bytes
         )
         queue.finish()
 
         host_to_device_ms = (
-            _event_time_ms(transfer_start)
-            + _event_time_ms(target_transfer)
+            _event_time_ms(guide_upload)
+            + _event_time_ms(target_upload)
         )
 
-        kernel_event = program.compare_windows(
-            queue,
-            (window_count,),
-            None,
-            guide_buffer,
-            target_buffer,
-            score_buffer,
-            np.int32(len(guide)),
-        )
-        kernel_event.wait()
-        compute_ms = _event_time_ms(kernel_event)
+        compute_ms = 0.0
+        device_to_host_ms = 0.0
 
-        download_event = cl.enqueue_copy(queue, scores, score_buffer)
-        download_event.wait()
-        device_to_host_ms = _event_time_ms(download_event)
+        for batch_start in range(0, window_count, batch_size):
+            batch_count = min(batch_size, window_count - batch_start)
+
+            kernel_event = program.compare_windows(
+                queue,
+                (batch_count,),
+                None,
+                guide_buffer,
+                target_buffer,
+                score_buffer,
+                np.int32(len(guide)),
+                np.int32(batch_start),
+            )
+            kernel_event.wait()
+            compute_ms += _event_time_ms(kernel_event)
+
+            batch_scores = np.empty(batch_count, dtype=np.int32)
+            download_event = cl.enqueue_copy(
+                queue, batch_scores, score_buffer
+            )
+            download_event.wait()
+            device_to_host_ms += _event_time_ms(download_event)
+
+            scores[batch_start:batch_start + batch_count] = batch_scores
 
         reference = cpu_reference_scores(guide, target)
         if scores.tolist() != reference:
@@ -110,7 +126,7 @@ def profile_sequence_comparison(guide_sequence, target_sequence):
         total_ms = (time.perf_counter() - total_start) * 1000
 
         return {
-            "execution_device": f"OpenCL: {device.name}",
+            "execution_device": f"OpenCL GPU: {device.name.strip()}",
             "setup_ms": round(setup_ms, 6),
             "host_to_device_ms": round(host_to_device_ms, 6),
             "compute_ms": round(compute_ms, 6),
