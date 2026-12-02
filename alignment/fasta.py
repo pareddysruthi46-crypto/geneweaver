@@ -16,6 +16,9 @@ class FastaRecord:
 def parse_fasta(content: str) -> list[FastaRecord]:
     """Parse one or more DNA records from FASTA text."""
 
+    if not isinstance(content, str):
+        raise TypeError("FASTA content must be a string.")
+
     records = []
     current_id = None
     current_description = ""
@@ -26,7 +29,6 @@ def parse_fasta(content: str) -> list[FastaRecord]:
             return
 
         sequence = validate_dna_sequence("".join(sequence_parts))
-
         records.append(
             FastaRecord(
                 record_id=current_id,
@@ -45,7 +47,6 @@ def parse_fasta(content: str) -> list[FastaRecord]:
             save_record()
 
             header = line[1:].strip()
-
             if not header:
                 raise ValueError(
                     f"Missing FASTA header at line {line_number}."
@@ -57,13 +58,11 @@ def parse_fasta(content: str) -> list[FastaRecord]:
                 header_parts[1] if len(header_parts) > 1 else ""
             )
             sequence_parts = []
-
         else:
             if current_id is None:
                 raise ValueError(
                     f"Sequence found before FASTA header at line {line_number}."
                 )
-
             sequence_parts.append(line)
 
     save_record()
@@ -75,7 +74,19 @@ def parse_fasta(content: str) -> list[FastaRecord]:
 
 
 def read_fasta(file_path: str | Path) -> list[FastaRecord]:
-    """Read and parse DNA records from a FASTA file."""
+    """Read and parse DNA records from a supported FASTA file."""
 
-    content = Path(file_path).read_text(encoding="utf-8")
+    path = Path(file_path)
+    supported_extensions = {".fasta", ".fa", ".fna"}
+
+    if path.suffix.lower() not in supported_extensions:
+        raise ValueError(
+            f"Unsupported input format '{path.suffix}'. "
+            "Supported formats: .fasta, .fa, .fna."
+        )
+
+    if not path.is_file():
+        raise FileNotFoundError(f"FASTA file not found: {path}")
+
+    content = path.read_text(encoding="utf-8")
     return parse_fasta(content)

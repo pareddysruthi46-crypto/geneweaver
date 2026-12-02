@@ -1,6 +1,11 @@
-﻿import unittest
+import unittest
 
-from alignment.models import SequenceInput, AlignmentResult
+from alignment.models import (
+    SequenceInput,
+    AlignmentResult,
+    GuideSequence,
+    TargetSequence,
+)
 
 
 class TestSequenceInput(unittest.TestCase):
@@ -35,6 +40,52 @@ class TestAlignmentResult(unittest.TestCase):
         self.assertIsNone(result.aligned_guide)
         self.assertIsNone(result.aligned_target)
         self.assertIsNone(result.score)
+
+
+class TestGuideSequence(unittest.TestCase):
+
+    def test_normalizes_sequence_to_uppercase(self):
+        guide = GuideSequence("atgc")
+        self.assertEqual(guide.sequence, "ATGC")
+
+    def test_calculates_length(self):
+        guide = GuideSequence("ATGC")
+        self.assertEqual(guide.length, 4)
+
+    def test_calculates_gc_content(self):
+        guide = GuideSequence("ATGC")
+        self.assertAlmostEqual(guide.gc_content, 0.5)
+
+    def test_rejects_empty_sequence(self):
+        with self.assertRaises(ValueError):
+            GuideSequence("")
+
+    def test_rejects_invalid_sequence(self):
+        with self.assertRaises(ValueError):
+            GuideSequence("ATGX")
+
+
+class TestTargetSequence(unittest.TestCase):
+
+    def test_normalizes_sequence_to_uppercase(self):
+        target = TargetSequence("atgc")
+        self.assertEqual(target.sequence, "ATGC")
+
+    def test_calculates_length(self):
+        target = TargetSequence("ATGC")
+        self.assertEqual(target.length, 4)
+
+    def test_calculates_gc_content(self):
+        target = TargetSequence("ATGC")
+        self.assertAlmostEqual(target.gc_content, 0.5)
+
+    def test_rejects_empty_sequence(self):
+        with self.assertRaises(ValueError):
+            TargetSequence("")
+
+    def test_rejects_invalid_sequence(self):
+        with self.assertRaises(ValueError):
+            TargetSequence("ATGX")
 
 
 if __name__ == "__main__":

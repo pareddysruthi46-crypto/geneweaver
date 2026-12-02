@@ -3,6 +3,8 @@
 from dataclasses import dataclass
 from typing import Optional
 
+from alignment.validation import validate_dna_sequence
+
 
 @dataclass
 class SequenceInput:
@@ -39,18 +41,18 @@ class GuideSequence:
 
     sequence: str
 
+    def __post_init__(self):
+        self.sequence = validate_dna_sequence(self.sequence)
+
     @property
     def length(self) -> int:
-        """Return the number of bases in the guide sequence."""
         return len(self.sequence)
 
     @property
     def gc_content(self) -> float:
-        """Return the fraction of guide bases that are G or C."""
         return (
-            (self.sequence.count("G") + self.sequence.count("C"))
-            / self.length
-        )
+            self.sequence.count("G") + self.sequence.count("C")
+        ) / self.length
 
 
 @dataclass
@@ -59,15 +61,15 @@ class TargetSequence:
 
     sequence: str
 
+    def __post_init__(self):
+        self.sequence = validate_dna_sequence(self.sequence)
+
     @property
     def length(self) -> int:
-        """Return the number of bases in the target sequence."""
         return len(self.sequence)
 
     @property
     def gc_content(self) -> float:
-        """Return the fraction of target bases that are G or C."""
         return (
-            (self.sequence.count("G") + self.sequence.count("C"))
-            / self.length
-        )
+            self.sequence.count("G") + self.sequence.count("C")
+        ) / self.length

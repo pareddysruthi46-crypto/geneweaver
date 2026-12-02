@@ -11,26 +11,20 @@ FIXTURES_DIR = Path(__file__).parent / "fixtures"
 class TestFastaParser(unittest.TestCase):
 
     def test_parse_single_record(self):
-        content = ">gene1 Sample gene\nATGC"
-        records = parse_fasta(content)
-
+        records = parse_fasta(">gene1 Sample gene\nATGC")
         self.assertEqual(len(records), 1)
         self.assertEqual(records[0].record_id, "gene1")
         self.assertEqual(records[0].description, "Sample gene")
         self.assertEqual(records[0].sequence, "ATGC")
 
     def test_parse_multiple_records(self):
-        content = ">gene1 First gene\nATGC\n>gene2 Second gene\nGATTACA"
-        records = parse_fasta(content)
-
+        records = parse_fasta(">gene1 First gene\nATGC\n>gene2 Second gene\nGATTACA")
         self.assertEqual(len(records), 2)
         self.assertEqual(records[0].sequence, "ATGC")
         self.assertEqual(records[1].sequence, "GATTACA")
 
     def test_parse_multiline_sequence(self):
-        content = ">gene1\nATGC\nGATT"
-        records = parse_fasta(content)
-
+        records = parse_fasta(">gene1\nATGC\nGATT")
         self.assertEqual(records[0].sequence, "ATGCGATT")
 
     def test_sequence_is_converted_to_uppercase(self):
@@ -60,9 +54,7 @@ class TestFastaParser(unittest.TestCase):
                 ">gene1 Sample gene\nATGC\n>gene2\nGATTACA",
                 encoding="utf-8"
             )
-
             records = read_fasta(fasta_path)
-
             self.assertEqual(len(records), 2)
             self.assertEqual(records[0].record_id, "gene1")
             self.assertEqual(records[0].sequence, "ATGC")
@@ -70,7 +62,6 @@ class TestFastaParser(unittest.TestCase):
 
     def test_valid_fasta_fixture(self):
         records = read_fasta(FIXTURES_DIR / "valid.fasta")
-
         self.assertEqual(len(records), 1)
         self.assertEqual(records[0].record_id, "valid_001")
         self.assertEqual(records[0].sequence, "ATGCGTACGTAG")
@@ -85,7 +76,6 @@ class TestFastaParser(unittest.TestCase):
 
     def test_multi_record_fasta_fixture(self):
         records = read_fasta(FIXTURES_DIR / "multi_record.fasta")
-
         self.assertEqual(len(records), 3)
         self.assertEqual(
             [record.record_id for record in records],
@@ -95,10 +85,6 @@ class TestFastaParser(unittest.TestCase):
             [record.sequence for record in records],
             ["ATGCGTAC", "TTGCAAGT", "GGCCTTAA"]
         )
-
-
-if __name__ == "__main__":
-    unittest.main()
 
     def test_empty_header_is_rejected(self):
         with self.assertRaisesRegex(ValueError, "Missing FASTA header"):
@@ -117,3 +103,25 @@ if __name__ == "__main__":
         records = parse_fasta(">gene1\nATGC")
         self.assertEqual(records[0].record_id, "gene1")
         self.assertEqual(records[0].description, "")
+
+
+    def test_unsupported_file_extension_is_rejected(self):
+        with tempfile.TemporaryDirectory() as temp_dir:
+            file_path = Path(temp_dir) / "sample.txt"
+            file_path.write_text(">gene1\\nATGC", encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "Unsupported input format"):
+                read_fasta(file_path)
+
+    def test_missing_fasta_file_is_rejected(self):
+        with tempfile.TemporaryDirectory() as temp_dir:
+            file_path = Path(temp_dir) / "missing.fasta"
+            with self.assertRaises(FileNotFoundError):
+                read_fasta(file_path)
+
+    def test_non_string_fasta_content_is_rejected(self):
+        with self.assertRaisesRegex(TypeError, "must be a string"):
+            parse_fasta(None)
+
+
+if __name__ == "__main__":
+    unittest.main()
