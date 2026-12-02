@@ -106,5 +106,62 @@ class TestParallelSequenceWindows(unittest.TestCase):
                         "ATGC", "TTATGCAA", batch_size=batch_size
                     )
 
+
+    @patch("gpu.parallel_windows._opencl_scores")
+    def test_batch_sizes_preserve_cpu_reference_results(self, mock_opencl):
+        guide = "ATGC"
+        target = "TTATGCAA"
+        expected_scores = cpu_reference_scores(guide, target)
+        mock_opencl.return_value = (expected_scores, "Regression Device")
+
+        for batch_size in (1, 2, 3, 65536):
+            with self.subTest(batch_size=batch_size):
+                result = compare_sequence_windows(
+                    guide,
+                    target,
+                    verify_reference=True,
+                    batch_size=batch_size,
+                )
+
+                self.assertEqual(
+                    result["start_position"],
+                    expected_scores.index(max(expected_scores)),
+                )
+                self.assertEqual(result["matches"], 4)
+                self.assertEqual(result["mismatches"], 0)
+                self.assertEqual(result["score"], 100.0)
+                self.assertTrue(result["reference_verified"])
+                self.assertEqual(
+                    result["execution_device"],
+                    "OpenCL GPU: Regression Device",
+                )
+
+        self.assertEqual(mock_opencl.call_count, 4)
+
+    @patch("gpu.parallel_windows._opencl_scores")
+    def test_cpu_fallback_preserves_expected_results(self, mock_opencl):
+        mock_opencl.side_effect = RuntimeError("GPU unavailable")
+
+        expected_scores = cpu_reference_scores("ATGC", "TTATGCAA")
+
+        for batch_size in (1, 2, 3, 65536):
+            with self.subTest(batch_size=batch_size):
+                result = compare_sequence_windows(
+                    "ATGC",
+                    "TTATGCAA",
+                    batch_size=batch_size,
+                )
+
+                self.assertEqual(
+                    result["start_position"],
+                    expected_scores.index(max(expected_scores)),
+                )
+                self.assertEqual(result["end_position"], 5)
+                self.assertEqual(result["matches"], 4)
+                self.assertEqual(result["mismatches"], 0)
+                self.assertEqual(result["score"], 100.0)
+                self.assertEqual(result["execution_device"], "CPU")
+                self.assertIn("GPU unavailable", result["fallback_reason"])
+
 if __name__ == "__main__":
     unittest.main()
