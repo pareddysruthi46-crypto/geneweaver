@@ -1,4 +1,6 @@
 import json
+import tempfile
+from pathlib import Path
 import unittest
 from contextlib import redirect_stdout, redirect_stderr
 from io import StringIO
@@ -133,6 +135,26 @@ class TestBackendCLI(unittest.TestCase):
                     "--algorithm", "unknown",
                 ])
         self.assertEqual(error.exception.code, 2)
+
+
+    def test_cli_exports_json_to_custom_directory(self):
+        with tempfile.TemporaryDirectory() as temp_dir:
+            output_dir = Path(temp_dir) / "custom" / "results"
+
+            code, response = self.run_cli([
+                "--guide", "ATGC",
+                "--target", "ATGC",
+                "--output-dir", str(output_dir),
+            ])
+
+            output_file = output_dir / "analysis_results.json"
+            self.assertEqual(code, 0)
+            self.assertTrue(output_file.exists())
+            self.assertEqual(response["output_file"], str(output_file))
+
+            saved = json.loads(output_file.read_text(encoding="utf-8"))
+            self.assertTrue(saved["success"])
+            self.assertEqual(saved["result"]["aligned_guide"], "ATGC")
 
 
 if __name__ == "__main__":

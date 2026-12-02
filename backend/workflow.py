@@ -7,10 +7,11 @@ from alignment.fasta import read_fasta
 from alignment.ranking import rank_alignment_candidates
 from backend.errors import RequestValidationError
 from backend.schemas import AnalysisRequest, AppConfig
+from backend.output import write_json_output
 from backend.validation import validate_analysis_request
 
 
-def run_fasta_workflow(guide_path, target_path, config=None):
+def run_fasta_workflow(guide_path, target_path, config=None, output_dir=None):
     """Run the complete analysis workflow using FASTA input files."""
 
     config = config or AppConfig()
@@ -97,7 +98,7 @@ def run_fasta_workflow(guide_path, target_path, config=None):
 
     succeeded = len(candidates)
 
-    return {
+    response = {
         "success": failed == 0,
         "message": (
             "FASTA analysis completed successfully."
@@ -110,3 +111,9 @@ def run_fasta_workflow(guide_path, target_path, config=None):
         "failed": failed,
         "results": results,
     }
+
+    if output_dir is not None:
+        output_path = write_json_output(response, output_dir)
+        response["output_file"] = str(output_path)
+
+    return response

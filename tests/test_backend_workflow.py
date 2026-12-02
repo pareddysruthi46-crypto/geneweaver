@@ -1,3 +1,4 @@
+import json
 import tempfile
 import unittest
 from pathlib import Path
@@ -57,6 +58,27 @@ class TestFastaWorkflow(unittest.TestCase):
                 ">guide_001\nATGC\n>guide_002\nAAAA\n",
                 ">target_001\nATGC\n",
             )
+
+
+    def test_workflow_exports_json_to_custom_directory(self):
+        with tempfile.TemporaryDirectory() as temp_dir:
+            guide_path = Path(temp_dir) / "guide.fasta"
+            target_path = Path(temp_dir) / "targets.fasta"
+            output_dir = Path(temp_dir) / "nested" / "results"
+
+            guide_path.write_text(">guide\nATGC\n", encoding="utf-8")
+            target_path.write_text(">target\nATGC\n", encoding="utf-8")
+
+            response = run_fasta_workflow(
+                guide_path, target_path, output_dir=output_dir
+            )
+
+            output_file = output_dir / "analysis_results.json"
+            self.assertTrue(output_file.exists())
+            saved = json.loads(output_file.read_text(encoding="utf-8"))
+            self.assertTrue(saved["success"])
+            self.assertEqual(saved["total"], 1)
+            self.assertEqual(response["output_file"], str(output_file))
 
 
 if __name__ == "__main__":

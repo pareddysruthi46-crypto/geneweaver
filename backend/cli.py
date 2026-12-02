@@ -7,7 +7,8 @@ from alignment.baseline import match_guide_to_target
 from backend.exceptions import handle_exception
 from backend.logging_config import logger
 from backend.schemas import AnalysisRequest, AnalysisResponse, AppConfig
-from backend.serialization import response_to_json
+from backend.serialization import response_to_json, response_to_dict
+from backend.output import write_json_output
 from backend.validation import validate_analysis_request
 from backend.workflow import run_fasta_workflow
 
@@ -35,6 +36,7 @@ def build_parser() -> argparse.ArgumentParser:
         help="Analysis algorithm",
     )
     parser.add_argument("--request-id", help="Optional request identifier")
+    parser.add_argument("--output-dir", help="Directory to save JSON results")
     parser.add_argument("--match-score", type=float, default=None)
     parser.add_argument("--mismatch-score", type=float, default=None)
     parser.add_argument("--minimum-score", type=float, default=None)
@@ -84,7 +86,6 @@ def main(argv=None) -> int:
                 config=config,
             )
             response["request_id"] = args.request_id
-            print(json.dumps(response, indent=2))
             exit_code = 0 if response["success"] else 2
 
         else:
@@ -117,8 +118,20 @@ def main(argv=None) -> int:
                 request_id=validated_request.request_id,
             )
 
-            print(response_to_json(response))
             exit_code = 0
+
+        if args.output_dir is not None:
+            response_data = (
+                response if isinstance(response, dict)
+                else response_to_dict(response)
+            )
+            output_path = write_json_output(response_data, args.output_dir)
+            response_data["output_file"] = str(output_path)
+            print(json.dumps(response_data, indent=2))
+        elif isinstance(response, dict):
+            print(json.dumps(response, indent=2))
+        else:
+            print(response_to_json(response))
 
         logger.info(
             "Sequence analysis completed",
