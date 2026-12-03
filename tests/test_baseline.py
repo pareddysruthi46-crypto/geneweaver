@@ -1,3 +1,4 @@
+import random
 import unittest
 
 from alignment.baseline import match_guide_to_target
@@ -82,6 +83,66 @@ class TestBaselineMatching(unittest.TestCase):
         self.assertEqual(result.mismatches, 1)
         self.assertEqual(result.alignment_length, 4)
         self.assertIn("1 mismatches", result.summary)
+
+
+
+    def test_bit_parallel_results_match_naive_reference(self):
+        rng = random.Random(42)
+        bases = "ATGC"
+
+        for _ in range(100):
+            guide_length = rng.randint(1, 10)
+            target_length = rng.randint(guide_length, 25)
+            guide = "".join(rng.choice(bases) for _ in range(guide_length))
+            target = "".join(rng.choice(bases) for _ in range(target_length))
+
+            expected = []
+            for position in range(target_length - guide_length + 1):
+                window = target[position:position + guide_length]
+                expected.append(sum(a == b for a, b in zip(guide, window)))
+
+            best_position = expected.index(max(expected))
+            best_matches = expected[best_position]
+            result = match_guide_to_target(guide, target)
+
+            with self.subTest(guide=guide, target=target):
+                self.assertEqual(result.start_position, best_position)
+                self.assertEqual(result.matches, best_matches)
+                self.assertEqual(result.mismatches, guide_length - best_matches)
+                self.assertEqual(result.score, best_matches / guide_length * 100)
+
+    def test_custom_scoring_matches_naive_reference(self):
+        guide = "ATGC"
+        target = "AAAATTTT"
+        match_score = 2.5
+        mismatch_score = -1.5
+
+        expected_scores = []
+        for position in range(len(target) - len(guide) + 1):
+            window = target[position:position + len(guide)]
+            matches = sum(a == b for a, b in zip(guide, window))
+            mismatches = len(guide) - matches
+            expected_scores.append(
+                matches * match_score + mismatches * mismatch_score
+            )
+
+        best_position = expected_scores.index(max(expected_scores))
+        result = match_guide_to_target(
+            guide,
+            target,
+            match_score=match_score,
+            mismatch_score=mismatch_score,
+        )
+
+        self.assertEqual(result.start_position, best_position)
+        self.assertEqual(
+            result.alignment_score,
+            expected_scores[best_position],
+        )
+
+    def test_equal_weighted_scores_keep_first_position(self):
+        result = match_guide_to_target("AA", "ATTA")
+        self.assertEqual(result.start_position, 0)
 
 
 if __name__ == "__main__":

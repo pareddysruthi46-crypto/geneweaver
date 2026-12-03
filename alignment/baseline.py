@@ -29,6 +29,16 @@ def match_guide_to_target(
     Each matching base adds match_score. Each mismatching base adds
     mismatch_score. minimum_score optionally rejects weak alignments.
     The score field remains percentage identity for backward compatibility.
+
+    Complexity:
+    - Let n be the target length, m the guide length, and w the
+      machine-word size. Building the Python integer masks takes
+      O((n + m)^2 / w) worst-case word work because integer updates
+      may process multiple machine words.
+    - Each window performs four bit-parallel comparisons. Conservatively,
+      this takes O(n / w) word work per window, or
+      O((n - m + 1) * n / w) across all windows.
+    - Auxiliary space: O(n + m) bits for the encoded base masks.
     """
 
     match_score = _validate_scoring_value("match_score", match_score)
@@ -49,19 +59,32 @@ def match_guide_to_target(
             "Guide sequence cannot be longer than target sequence."
         )
 
+    # Encode each base position as a bit. A set bit represents
+    # an occurrence of that base at the corresponding sequence position.
+    bases = "ATGC"
+    guide_masks = {base: 0 for base in bases}
+    target_masks = {base: 0 for base in bases}
+
+    for index, base in enumerate(guide):
+        guide_masks[base] |= 1 << index
+
+    for index, base in enumerate(target):
+        target_masks[base] |= 1 << index
+
+    window_count = len(target) - len(guide) + 1
     best_position = 0
     best_matches = -1
     best_alignment_score = None
 
-    for position in range(len(target) - len(guide) + 1):
-        window = target[position:position + len(guide)]
-
+    for position in range(window_count):
         matches = sum(
-            guide_base == target_base
-            for guide_base, target_base in zip(guide, window)
+            (
+                guide_masks[base]
+                & (target_masks[base] >> position)
+            ).bit_count()
+            for base in bases
         )
         mismatches = len(guide) - matches
-
         weighted_score = (
             matches * match_score + mismatches * mismatch_score
         )
