@@ -21,6 +21,13 @@ def make_sequence(length, seed):
 
 
 def benchmark(repetitions=100):
+    if (
+        isinstance(repetitions, bool)
+        or not isinstance(repetitions, int)
+        or repetitions <= 0
+    ):
+        raise ValueError("Repetitions must be a positive integer.")
+
     guide = make_sequence(20, 42)
     target_sizes = [200, 1000, 5000, 10000]
 

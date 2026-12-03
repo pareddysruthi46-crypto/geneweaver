@@ -1,4 +1,5 @@
 import json
+import math
 import sys
 import tempfile
 import unittest
@@ -90,6 +91,64 @@ class TestGPUProfiling(unittest.TestCase):
                         "ACGTACGT",
                         repetitions=repetitions,
                     )
+
+
+    def test_repeated_runs_have_comparable_valid_measurements(self):
+        gpu_result = {
+            "execution_device": "OpenCL GPU: Test Device",
+            "setup_ms": 0.1,
+            "host_to_device_ms": 0.05,
+            "compute_ms": 0.2,
+            "device_to_host_ms": 0.03,
+            "cpu_fallback_ms": None,
+            "total_ms": 0.5,
+            "reference_verified": True,
+            "fallback_reason": None,
+        }
+        fallback_result = {
+            "execution_device": "CPU fallback",
+            "setup_ms": None,
+            "host_to_device_ms": None,
+            "compute_ms": None,
+            "device_to_host_ms": None,
+            "cpu_fallback_ms": 0.25,
+            "total_ms": 0.3,
+            "reference_verified": True,
+            "fallback_reason": "OpenCL unavailable",
+        }
+
+        with tempfile.TemporaryDirectory() as directory:
+            report_path = Path(directory) / "repeated.json"
+
+            with patch(
+                "gpu.profiling.profile_sequence_comparison",
+                side_effect=[gpu_result, fallback_result],
+            ) as mock_profile:
+                report = benchmark_sequence_comparison(
+                    "ACGT",
+                    "ACGTACGT",
+                    repetitions=2,
+                    batch_size=2,
+                    output_path=report_path,
+                )
+
+            self.assertEqual(mock_profile.call_count, 2)
+            self.assertEqual(report["window_count"], 5)
+            self.assertEqual(report["repetitions"], 2)
+
+            for run in report["cpu_runs"]:
+                self.assertEqual(run["window_count"], 5)
+                self.assertTrue(math.isfinite(run["elapsed_ms"]))
+                self.assertGreaterEqual(run["elapsed_ms"], 0)
+
+            self.assertEqual(report["summary"]["actual_gpu_runs"], 1)
+            self.assertEqual(report["summary"]["cpu_fallback_runs"], 1)
+            self.assertEqual(report["summary"]["gpu_compute_median_ms"], 0.2)
+
+            saved = json.loads(report_path.read_text(encoding="utf-8"))
+            self.assertEqual(saved["cpu_runs"], report["cpu_runs"])
+            self.assertEqual(saved["gpu_runs"], report["gpu_runs"])
+            self.assertEqual(saved["window_count"], report["window_count"])
 
 if __name__ == "__main__":
     unittest.main()
