@@ -1,8 +1,14 @@
+import json
 import sys
+import tempfile
 import unittest
+from pathlib import Path
 from unittest.mock import patch
 
-from gpu.profiling import profile_sequence_comparison
+from gpu.profiling import (
+    benchmark_sequence_comparison,
+    profile_sequence_comparison,
+)
 
 
 class TestGPUProfiling(unittest.TestCase):
@@ -30,6 +36,60 @@ class TestGPUProfiling(unittest.TestCase):
         with self.assertRaises(ValueError):
             profile_sequence_comparison("ATGCAT", "ATGC")
 
+
+
+    def test_repeatable_benchmark_saves_raw_timings(self):
+        with tempfile.TemporaryDirectory() as directory:
+            report_path = Path(directory) / "raw" / "benchmark.json"
+
+            with patch(
+                "gpu.profiling.profile_sequence_comparison"
+            ) as mock_profile:
+                mock_profile.return_value = {
+                    "execution_device": "CPU fallback",
+                    "setup_ms": None,
+                    "host_to_device_ms": None,
+                    "compute_ms": None,
+                    "device_to_host_ms": None,
+                    "cpu_fallback_ms": 0.25,
+                    "total_ms": 0.30,
+                    "reference_verified": True,
+                    "fallback_reason": "No OpenCL GPU devices found.",
+                }
+
+                report = benchmark_sequence_comparison(
+                    "ACGT",
+                    "ACGTACGT",
+                    repetitions=3,
+                    batch_size=2,
+                    output_path=report_path,
+                )
+
+            self.assertEqual(mock_profile.call_count, 3)
+            for call in mock_profile.call_args_list:
+                self.assertEqual(call.args, ("ACGT", "ACGTACGT"))
+                self.assertEqual(call.kwargs, {"batch_size": 2})
+
+            self.assertEqual(len(report["cpu_runs"]), 3)
+            self.assertEqual(len(report["gpu_runs"]), 3)
+            self.assertEqual(report["summary"]["actual_gpu_runs"], 0)
+            self.assertEqual(report["summary"]["cpu_fallback_runs"], 3)
+            self.assertEqual(report["summary"]["gpu_compute_median_ms"], None)
+
+            saved_report = json.loads(report_path.read_text(encoding="utf-8"))
+            self.assertEqual(saved_report["repetitions"], 3)
+            self.assertEqual(saved_report["guide_sequence"], "ACGT")
+            self.assertEqual(len(saved_report["gpu_runs"]), 3)
+
+    def test_benchmark_rejects_invalid_repetitions(self):
+        for repetitions in (0, -1, 1.5, True, "3"):
+            with self.subTest(repetitions=repetitions):
+                with self.assertRaises(ValueError):
+                    benchmark_sequence_comparison(
+                        "ACGT",
+                        "ACGTACGT",
+                        repetitions=repetitions,
+                    )
 
 if __name__ == "__main__":
     unittest.main()

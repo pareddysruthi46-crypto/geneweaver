@@ -1,6 +1,11 @@
 """Profile batched OpenCL sequence comparison and data transfers."""
 
+import json
+import platform
+import statistics
+import sys
 import time
+from pathlib import Path
 
 from alignment.validation import validate_dna_sequence
 from gpu.parallel_windows import (
@@ -157,3 +162,119 @@ def profile_sequence_comparison(
             ),
             "fallback_reason": str(exc),
         }
+
+
+
+def benchmark_sequence_comparison(
+    guide_sequence,
+    target_sequence,
+    repetitions=5,
+    batch_size=DEFAULT_BATCH_SIZE,
+    output_path="benchmark_results/gpu_benchmark_raw.json",
+):
+    """Repeat CPU and GPU measurements on identical sequences.
+
+    Raw per-run timings and execution-device information are saved as JSON.
+    CPU fallback runs are explicitly identified and are not treated as GPU
+    measurements.
+    """
+    if (
+        isinstance(repetitions, bool)
+        or not isinstance(repetitions, int)
+        or repetitions <= 0
+    ):
+        raise ValueError("Repetitions must be a positive integer.")
+
+    _validate_batch_size(batch_size)
+
+    guide = validate_dna_sequence(guide_sequence)
+    target = validate_dna_sequence(target_sequence)
+
+    if len(guide) > len(target):
+        raise ValueError(
+            "Guide sequence cannot be longer than target sequence."
+        )
+
+    cpu_runs = []
+    gpu_runs = []
+
+    for run_number in range(1, repetitions + 1):
+        cpu_start = time.perf_counter()
+        cpu_scores = cpu_reference_scores(guide, target)
+        cpu_elapsed_ms = (time.perf_counter() - cpu_start) * 1000
+
+        cpu_runs.append({
+            "run": run_number,
+            "execution_device": "CPU",
+            "elapsed_ms": round(cpu_elapsed_ms, 6),
+            "window_count": len(cpu_scores),
+        })
+
+        gpu_result = profile_sequence_comparison(
+            guide,
+            target,
+            batch_size=batch_size,
+        )
+
+        gpu_runs.append({
+            "run": run_number,
+            **gpu_result,
+        })
+
+        if gpu_result["reference_verified"] is not True:
+            raise RuntimeError("Benchmark result failed CPU reference verification.")
+
+    actual_gpu_runs = [
+        run for run in gpu_runs
+        if run["execution_device"].startswith("OpenCL GPU:")
+    ]
+
+    report = {
+        "benchmark": "GeneWeaver CPU-GPU sequence comparison",
+        "python_version": sys.version,
+        "platform": platform.platform(),
+        "guide_sequence": guide,
+        "target_sequence": target,
+        "guide_length": len(guide),
+        "target_length": len(target),
+        "window_count": len(target) - len(guide) + 1,
+        "repetitions": repetitions,
+        "batch_size": batch_size,
+        "timing_notes": {
+            "cpu_elapsed_ms": "CPU reference scoring wall-clock time.",
+            "gpu_total_ms": (
+                "GPU profiling end-to-end time, including setup, transfers, "
+                "computation and CPU reference verification."
+            ),
+            "gpu_compute_ms": "OpenCL kernel execution time only.",
+            "fallback": "CPU fallback is recorded separately, not as GPU timing.",
+        },
+        "cpu_runs": cpu_runs,
+        "gpu_runs": gpu_runs,
+        "summary": {
+            "cpu_median_ms": round(
+                statistics.median(run["elapsed_ms"] for run in cpu_runs), 6
+            ),
+            "actual_gpu_runs": len(actual_gpu_runs),
+            "cpu_fallback_runs": repetitions - len(actual_gpu_runs),
+            "gpu_compute_median_ms": (
+                round(
+                    statistics.median(
+                        run["compute_ms"] for run in actual_gpu_runs
+                    ),
+                    6,
+                )
+                if actual_gpu_runs else None
+            ),
+        },
+    }
+
+    report_path = Path(output_path)
+    report_path.parent.mkdir(parents=True, exist_ok=True)
+    report_path.write_text(
+        json.dumps(report, indent=2),
+        encoding="utf-8",
+    )
+
+    report["report_file"] = str(report_path)
+    return report

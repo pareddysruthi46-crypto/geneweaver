@@ -1,0 +1,118 @@
+{
+  "benchmark": "GeneWeaver CPU-GPU sequence comparison",
+  "python_version": "3.14.4 (tags/v3.14.4:23116f9, Apr  7 2026, 14:10:54) [MSC v.1944 64 bit (AMD64)]",
+  "platform": "Windows-11-10.0.26300-SP0",
+  "guide_sequence": "ACGTACGTACGTACGTACGTACGTACGTACGTACGTACGTACGTACGTACGTACGTACGTACGTACGTACGTACGTACGTACGTACGTACGTACGTACGT",
+  "target_sequence": "TTACGTGCATTACGTGCATTACGTGCATTACGTGCATTACGTGCATTACGTGCATTACGTGCATTACGTGCATTACGTGCATTACGTGCATTACGTGCATTACGTGCATTACGTGCATTACGTGCATTACGTGCATTACGTGCATTACGTGCATTACGTGCATTACGTGCATTACGTGCATTACGTGCATTACGTGCATTACGTGCATTACGTGCATTACGTGCATTACGTGCATTACGTGCATTACGTGCATTACGTGCATTACGTGCATTACGTGCATTACGTGCATTACGTGCATTACGTGCATTACGTGCATTACGTGCATTACGTGCATTACGTGCATTACGTGCATTACGTGCATTACGTGCATTACGTGCATTACGTGCATTACGTGCATTACGTGCATTACGTGCATTACGTGCATTACGTGCATTACGTGCATTACGTGCATTACGTGCATTACGTGCATTACGTGCATTACGTGCATTACGTGCATTACGTGCATTACGTGCATTACGTGCATTACGTGCATTACGTGCATTACGTGCATTACGTGCATTACGTGCATTACGTGCATTACGTGCATTACGTGCATTACGTGCATTACGTGCATTACGTGCATTACGTGCATTACGTGCATTACGTGCATTACGTGCATTACGTGCATTACGTGCATTACGTGCATTACGTGCATTACGTGCATTACGTGCATTACGTGCATTACGTGCATTACGTGCATTACGTGCATTACGTGCATTACGTGCATTACGTGCATTACGTGCATTACGTGCATTACGTGCATTACGTGCATTACGTGCATTACGTGCATTACGTGCATTACGTGCATTACGTGCATTACGTGCATTACGTGCATTACGTGCATTACGTGCATTACGTGCATTACGTGCATTACGTGCATTACGTGCATTACGTGCATTACGTGCATTACGTGCATTACGTGCATTACGTGCATTACGTGCATTACGTGCATTACGTGCATTACGTGCATTACGTGCATTACGTGCATTACGTGCATTACGTGCATTACGTGCATTACGTGCATTACGTGCATTACGTGCATTACGTGCATTACGTGCATTACGTGCATTACGTGCATTACGTGCATTACGTGCATTACGTGCATTACGTGCATTACGTGCATTACGTGCATTACGTGCATTACGTGCATTACGTGCATTACGTGCATTACGTGCATTACGTGCATTACGTGCATTACGTGCATTACGTGCATTACGTGCATTACGTGCATTACGTGCATTACGTGCATTACGTGCATTACGTGCATTACGTGCATTACGTGCATTACGTGCATTACGTGCATTACGTGCATTACGTGCATTACGTGCATTACGTGCATTACGTGCATTACGTGCATTACGTGCATTACGTGCATTACGTGCATTACGTGCATTACGTGCATTACGTGCATTACGTGCATTACGTGCATTACGTGCATTACGTGCATTACGTGCATTACGTGCATTACGTGCATTACGTGCATTACGTGCATTACGTGCATTACGTGCATTACGTGCATTACGTGCATTACGTGCATTACGTGCATTACGTGCATTACGTGCATTACGTGCATTACGTGCATTACGTGCATTACGTGCATTACGTGCATTACGTGCATTACGTGCATTACGTGCATTACGTGCATTACGTGCATTACGTGCATTACGTGCATTACGTGCATTACGTGCATTACGTGCATTACGTGCATTACGTGCATTACGTGCATTACGTGCATTACGTGCATTACGTGCATTACGTGCA",
+  "guide_length": 100,
+  "target_length": 1800,
+  "window_count": 1701,
+  "repetitions": 5,
+  "batch_size": 256,
+  "timing_notes": {
+    "cpu_elapsed_ms": "CPU reference scoring wall-clock time.",
+    "gpu_total_ms": "GPU profiling end-to-end time, including setup, transfers, computation and CPU reference verification.",
+    "gpu_compute_ms": "OpenCL kernel execution time only.",
+    "fallback": "CPU fallback is recorded separately, not as GPU timing."
+  },
+  "cpu_runs": [
+    {
+      "run": 1,
+      "execution_device": "CPU",
+      "elapsed_ms": 11.4763,
+      "window_count": 1701
+    },
+    {
+      "run": 2,
+      "execution_device": "CPU",
+      "elapsed_ms": 11.7418,
+      "window_count": 1701
+    },
+    {
+      "run": 3,
+      "execution_device": "CPU",
+      "elapsed_ms": 11.8163,
+      "window_count": 1701
+    },
+    {
+      "run": 4,
+      "execution_device": "CPU",
+      "elapsed_ms": 11.4605,
+      "window_count": 1701
+    },
+    {
+      "run": 5,
+      "execution_device": "CPU",
+      "elapsed_ms": 11.6919,
+      "window_count": 1701
+    }
+  ],
+  "gpu_runs": [
+    {
+      "run": 1,
+      "execution_device": "CPU fallback",
+      "setup_ms": null,
+      "host_to_device_ms": null,
+      "compute_ms": null,
+      "device_to_host_ms": null,
+      "cpu_fallback_ms": 11.5199,
+      "total_ms": 88.2227,
+      "reference_verified": true,
+      "fallback_reason": "No module named 'pyopencl'"
+    },
+    {
+      "run": 2,
+      "execution_device": "CPU fallback",
+      "setup_ms": null,
+      "host_to_device_ms": null,
+      "compute_ms": null,
+      "device_to_host_ms": null,
+      "cpu_fallback_ms": 13.6788,
+      "total_ms": 13.9334,
+      "reference_verified": true,
+      "fallback_reason": "No module named 'pyopencl'"
+    },
+    {
+      "run": 3,
+      "execution_device": "CPU fallback",
+      "setup_ms": null,
+      "host_to_device_ms": null,
+      "compute_ms": null,
+      "device_to_host_ms": null,
+      "cpu_fallback_ms": 11.5714,
+      "total_ms": 11.8792,
+      "reference_verified": true,
+      "fallback_reason": "No module named 'pyopencl'"
+    },
+    {
+      "run": 4,
+      "execution_device": "CPU fallback",
+      "setup_ms": null,
+      "host_to_device_ms": null,
+      "compute_ms": null,
+      "device_to_host_ms": null,
+      "cpu_fallback_ms": 11.4915,
+      "total_ms": 11.8238,
+      "reference_verified": true,
+      "fallback_reason": "No module named 'pyopencl'"
+    },
+    {
+      "run": 5,
+      "execution_device": "CPU fallback",
+      "setup_ms": null,
+      "host_to_device_ms": null,
+      "compute_ms": null,
+      "device_to_host_ms": null,
+      "cpu_fallback_ms": 11.5902,
+      "total_ms": 11.8491,
+      "reference_verified": true,
+      "fallback_reason": "No module named 'pyopencl'"
+    }
+  ],
+  "summary": {
+    "cpu_median_ms": 11.6919,
+    "actual_gpu_runs": 0,
+    "cpu_fallback_runs": 5,
+    "gpu_compute_median_ms": null
+  }
+}
