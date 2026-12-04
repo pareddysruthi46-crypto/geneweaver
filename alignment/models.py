@@ -33,6 +33,8 @@ class AlignmentResult:
     match_score: Optional[float] = None
     mismatch_score: Optional[float] = None
     minimum_score: Optional[float] = None
+    target_id: Optional[str] = None
+    scoring_explanation: Optional[str] = None
 
 
 @dataclass

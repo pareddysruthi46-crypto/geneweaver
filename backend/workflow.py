@@ -42,6 +42,7 @@ def run_fasta_workflow(guide_path, target_path, config=None, output_dir=None):
                 match_score=validated.match_score,
                 mismatch_score=validated.mismatch_score,
                 minimum_score=validated.minimum_score,
+                target_id=target.record_id,
             )
 
             candidates.append((target.record_id, alignment))

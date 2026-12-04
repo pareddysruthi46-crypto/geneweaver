@@ -145,5 +145,48 @@ class TestBaselineMatching(unittest.TestCase):
         self.assertEqual(result.start_position, 0)
 
 
+    def test_result_includes_target_identifier_and_scoring_explanation(self):
+        result = match_guide_to_target(
+            "ATGC",
+            "TTATGCAA",
+            match_score=2.0,
+            mismatch_score=-1.0,
+            target_id="target_42",
+        )
+
+        self.assertEqual(result.target_id, "target_42")
+        self.assertEqual(result.start_position, 2)
+        self.assertEqual(result.end_position, 5)
+        self.assertEqual(result.alignment_score, 8.0)
+        self.assertIn("4 matches", result.scoring_explanation)
+        self.assertIn("0 mismatches", result.scoring_explanation)
+        self.assertIn("8.0", result.scoring_explanation)
+        self.assertIn("100.00%", result.scoring_explanation)
+
+    def test_metadata_defaults_preserve_existing_callers(self):
+        result = match_guide_to_target("ATGC", "TTATGCAA")
+
+        self.assertIsNone(result.target_id)
+        self.assertIsNotNone(result.scoring_explanation)
+        self.assertEqual(result.score, 100.0)
+
+    def test_scoring_explanation_reports_mismatch_weights(self):
+        result = match_guide_to_target(
+            "ATGC",
+            "AAAAATGT",
+            match_score=2.0,
+            mismatch_score=-0.5,
+            target_id="partial_target",
+        )
+
+        self.assertEqual(result.target_id, "partial_target")
+        self.assertEqual(result.matches, 3)
+        self.assertEqual(result.mismatches, 1)
+        self.assertEqual(result.alignment_score, 5.5)
+        self.assertIn("3 matches", result.scoring_explanation)
+        self.assertIn("1 mismatches", result.scoring_explanation)
+        self.assertIn("5.5", result.scoring_explanation)
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -81,5 +81,24 @@ class TestFastaWorkflow(unittest.TestCase):
             self.assertEqual(response["output_file"], str(output_file))
 
 
+    def test_result_contains_target_id_and_scoring_explanation(self):
+        response = self.run_with_files(
+            ">guide_001\nATGC\n",
+            ">target_metadata_01 description\nATGC\n",
+        )
+
+        self.assertTrue(response["success"])
+        result = response["results"][0]
+        self.assertEqual(result["record_id"], "target_metadata_01")
+
+        alignment = result["result"]
+        self.assertEqual(alignment["target_id"], "target_metadata_01")
+        self.assertEqual(alignment["start_position"], 0)
+        self.assertEqual(alignment["end_position"], 3)
+        self.assertIn("matches", alignment["scoring_explanation"])
+        self.assertIn("mismatches", alignment["scoring_explanation"])
+        self.assertIn("percentage identity", alignment["scoring_explanation"])
+
+
 if __name__ == "__main__":
     unittest.main()

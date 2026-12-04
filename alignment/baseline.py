@@ -23,6 +23,7 @@ def match_guide_to_target(
     match_score: float = 1.0,
     mismatch_score: float = 0.0,
     minimum_score: float = None,
+    target_id: str = None,
 ) -> AlignmentResult:
     """Find the best ungapped guide match using configurable scoring.
 
@@ -118,6 +119,12 @@ def match_guide_to_target(
         f"target positions {best_position}-{end_position}. "
         f"Weighted alignment score: {best_alignment_score}."
     )
+    scoring_explanation = (
+        f"({best_matches} matches * {match_score}) + "
+        f"({mismatches} mismatches * {mismatch_score}) = "
+        f"{best_alignment_score}; percentage identity = "
+        f"{percentage_identity:.2f}%."
+    )
 
     return AlignmentResult(
         guide_sequence=guide,
@@ -135,6 +142,8 @@ def match_guide_to_target(
         match_score=match_score,
         mismatch_score=mismatch_score,
         minimum_score=minimum_score,
+        target_id=target_id,
+        scoring_explanation=scoring_explanation,
     )
 
 def match_guide_to_targets(
