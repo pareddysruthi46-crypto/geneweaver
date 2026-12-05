@@ -163,5 +163,85 @@ class TestParallelSequenceWindows(unittest.TestCase):
                 self.assertEqual(result["execution_device"], "CPU")
                 self.assertIn("GPU unavailable", result["fallback_reason"])
 
+    @patch("gpu.parallel_windows._opencl_scores")
+    def test_accelerated_results_match_cpu_reference_on_shared_inputs(
+        self, mock_opencl
+    ):
+        test_cases = [
+            ("ATGC", "TTATGCAA"),
+            ("AAAA", "TTTTAAAA"),
+            ("GCTA", "AGCTAGCT"),
+            ("CGCG", "AACCGCGT"),
+        ]
+
+        for guide, target in test_cases:
+            with self.subTest(guide=guide, target=target):
+                reference_scores = cpu_reference_scores(guide, target)
+                mock_opencl.return_value = (
+                    reference_scores,
+                    "Comparison Test GPU",
+                )
+
+                result = compare_sequence_windows(
+                    guide,
+                    target,
+                    verify_reference=True,
+                    batch_size=2,
+                )
+
+                self.assertEqual(
+                    reference_scores,
+                    mock_opencl.return_value[0],
+                )
+                self.assertTrue(result["reference_verified"])
+                self.assertEqual(
+                    result["execution_device"],
+                    "OpenCL GPU: Comparison Test GPU",
+                )
+                self.assertEqual(
+                    result["matches"],
+                    max(reference_scores),
+                )
+                self.assertEqual(
+                    result["start_position"],
+                    reference_scores.index(max(reference_scores)),
+                )
+
+    @patch("gpu.parallel_windows._opencl_scores")
+    def test_cpu_fallback_scores_equal_reference_for_shared_inputs(
+        self, mock_opencl
+    ):
+        mock_opencl.side_effect = RuntimeError("Simulated GPU unavailable")
+
+        test_cases = [
+            ("ATGC", "TTATGCAA"),
+            ("AAAA", "TTTTAAAA"),
+            ("GCTA", "AGCTAGCT"),
+            ("CGCG", "AACCGCGT"),
+        ]
+
+        for guide, target in test_cases:
+            with self.subTest(guide=guide, target=target):
+                reference_scores = cpu_reference_scores(guide, target)
+                result = compare_sequence_windows(guide, target)
+
+                self.assertEqual(
+                    result["execution_device"],
+                    "CPU",
+                )
+                self.assertEqual(
+                    result["matches"],
+                    max(reference_scores),
+                )
+                self.assertEqual(
+                    result["start_position"],
+                    reference_scores.index(max(reference_scores)),
+                )
+                self.assertEqual(
+                    result["score"],
+                    max(reference_scores) / len(guide) * 100,
+                )
+
+
 if __name__ == "__main__":
     unittest.main()
