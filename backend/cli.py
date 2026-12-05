@@ -3,7 +3,7 @@
 import argparse
 import json
 
-from alignment.baseline import match_guide_to_target
+from backend.adapters import align_sequences
 from backend.exceptions import handle_exception
 from backend.config import load_config
 from backend.logging_config import logger
@@ -108,7 +108,7 @@ def main(argv=None) -> int:
                 request, config
             )
 
-            result = match_guide_to_target(
+            result = align_sequences(
                 validated_request.guide_sequence,
                 validated_request.target_sequence,
                 match_score=validated_request.match_score,

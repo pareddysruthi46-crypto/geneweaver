@@ -2,7 +2,7 @@
 
 from dataclasses import asdict
 
-from alignment.baseline import match_guide_to_target
+from backend.adapters import align_sequences
 from alignment.fasta import read_fasta
 from alignment.ranking import rank_alignment_candidates
 from backend.errors import RequestValidationError
@@ -36,7 +36,7 @@ def run_fasta_workflow(guide_path, target_path, config=None, output_dir=None):
 
             validated = validate_analysis_request(request, config)
 
-            alignment = match_guide_to_target(
+            alignment = align_sequences(
                 validated.guide_sequence,
                 validated.target_sequence,
                 match_score=validated.match_score,
