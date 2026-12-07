@@ -1,4 +1,4 @@
-# GeneWeaver CPU Baseline Sequence Matching
+﻿# GeneWeaver CPU Baseline Sequence Matching
 
 ## Purpose
 
@@ -87,3 +87,32 @@ GPU hardware or GPU-specific libraries.
 
 Tests are provided in tests/test_baseline.py and
 tests/test_alignment_scoring.py.
+
+## Representative permitted sample validation
+
+The following deterministic examples describe expected ungapped behavior:
+
+| Guide | Target | Expected behavior |
+|---|---|---|
+| ACGT | TTACGTAA | Exact match at zero-based position 2; 4 matches, 0 mismatches, 100% identity |
+| ACG | ACGTTACG | Equal best exact matches at positions 0 and 5; earliest position 0 is retained |
+| ACGT | ACGG | One mismatch; 3 matches, 1 mismatch, 75% identity |
+| ACGTA | ACG | Guide exceeds target length; raises ValueError |
+
+These examples use permitted A/C/G/T bases and deterministic inputs.
+They are intended as reproducible behavior checks, not biological
+specificity or off-target guarantees.
+
+## Known algorithm limits
+
+- The baseline performs ungapped sliding-window matching only.
+- It does not model insertions, deletions, bulges, or gap penalties.
+- It does not search the reverse-complement strand automatically.
+- It does not support ambiguous nucleotide symbols such as N or IUPAC codes.
+- Equal-scoring candidates are resolved by earliest target position.
+- Percentage identity and weighted alignment score are distinct metrics.
+- Results are sequence similarity measurements, not predictions of
+  experimental binding, editing efficiency, or biological activity.
+- The algorithm does not provide genome-wide off-target assessment.
+- Runtime grows with the number of target windows and guide length;
+  very long targets and guides can increase CPU cost substantially.
