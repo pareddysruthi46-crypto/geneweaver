@@ -150,5 +150,25 @@ class TestGPUProfiling(unittest.TestCase):
             self.assertEqual(saved["gpu_runs"], report["gpu_runs"])
             self.assertEqual(saved["window_count"], report["window_count"])
 
+    def test_unsupported_input_type_rejected_without_gpu_fallback(self):
+        with self.assertRaises(TypeError):
+            profile_sequence_comparison(1234, "ACGTACGT")
+
+
+    def test_runtime_error_fallback_includes_exception_type_and_message(self):
+        import types
+
+        fake_cl = types.ModuleType("pyopencl")
+        with patch.dict(sys.modules, {"pyopencl": fake_cl}):
+            with patch("gpu.profiling._select_opencl_gpu") as mock_device:
+                mock_device.side_effect = RuntimeError("simulated device failure")
+                result = profile_sequence_comparison("ATGC", "TTATGCAA")
+
+        self.assertEqual(result["execution_device"], "CPU fallback")
+        self.assertTrue(result["reference_verified"])
+        self.assertIn("RuntimeError", result["fallback_reason"])
+        self.assertIn("simulated device failure", result["fallback_reason"])
+
+
 if __name__ == "__main__":
     unittest.main()

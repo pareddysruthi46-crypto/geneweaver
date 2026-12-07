@@ -160,7 +160,7 @@ def profile_sequence_comparison(
             "reference_verified": scores == cpu_reference_scores(
                 guide, target
             ),
-            "fallback_reason": str(exc),
+            "fallback_reason": f"{type(exc).__name__}: {exc}",
         }
 
 

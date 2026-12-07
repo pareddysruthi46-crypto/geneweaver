@@ -243,5 +243,25 @@ class TestParallelSequenceWindows(unittest.TestCase):
                 )
 
 
+    @patch("gpu.parallel_windows._opencl_scores")
+    def test_unsupported_input_type_rejected_before_gpu(self, mock_opencl):
+        with self.assertRaises(TypeError):
+            compare_sequence_windows(1234, "ATGC")
+
+        mock_opencl.assert_not_called()
+
+    @patch("gpu.parallel_windows._opencl_scores")
+    def test_unexpected_gpu_runtime_error_falls_back_safely(self, mock_opencl):
+        mock_opencl.side_effect = RuntimeError("Simulated kernel launch failure")
+
+        result = compare_sequence_windows("ATGC", "TTATGCAA")
+
+        self.assertEqual(result["execution_device"], "CPU")
+        self.assertEqual(result["start_position"], 2)
+        self.assertEqual(result["matches"], 4)
+        self.assertEqual(result["score"], 100.0)
+        self.assertIn("Simulated kernel launch failure", result["fallback_reason"])
+
+
 if __name__ == "__main__":
     unittest.main()
