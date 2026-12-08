@@ -53,3 +53,21 @@ Passed: 12
 Failed: 0
 
 Status: All automated tests passed.
+
+## Integration Regression Run — 2026-12-08
+
+Command:
+`python -m pytest -q`
+
+| Metric | Result |
+|---|---:|
+| Passed | 227 |
+| Failed | 0 |
+| Subtests passed | 131 |
+| Warnings | 1 |
+
+Status: PASS. Full regression suite passed after integration synchronization.
+
+Warning: AnyIO pytest plugin emits a PytestRemovedIn10Warning because it imports the deprecated `_pytest.python.CallSpec2` alias. This is a dependency deprecation warning, not a test failure.
+
+Defect assessment: No test failures were observed. No new functional defects were identified by this regression run. This does not guarantee absence of defects.
