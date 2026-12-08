@@ -1,3 +1,4 @@
+
 """Simple CPU baseline for configurable guide-to-target matching."""
 
 import math
@@ -25,22 +26,7 @@ def match_guide_to_target(
     minimum_score: float = None,
     target_id: str = None,
 ) -> AlignmentResult:
-    """Find the best ungapped guide match using configurable scoring.
-
-    Each matching base adds match_score. Each mismatching base adds
-    mismatch_score. minimum_score optionally rejects weak alignments.
-    The score field remains percentage identity for backward compatibility.
-
-    Complexity:
-    - Let n be the target length, m the guide length, and w the
-      machine-word size. Building the Python integer masks takes
-      O((n + m)^2 / w) worst-case word work because integer updates
-      may process multiple machine words.
-    - Each window performs four bit-parallel comparisons. Conservatively,
-      this takes O(n / w) word work per window, or
-      O((n - m + 1) * n / w) across all windows.
-    - Auxiliary space: O(n + m) bits for the encoded base masks.
-    """
+    """Find the best ungapped guide match using configurable scoring."""
 
     match_score = _validate_scoring_value("match_score", match_score)
     mismatch_score = _validate_scoring_value(
@@ -55,13 +41,15 @@ def match_guide_to_target(
     guide = validate_dna_sequence(guide_sequence)
     target = validate_dna_sequence(target_sequence)
 
+    if target_id is not None:
+        if not isinstance(target_id, str) or not target_id.strip():
+            raise ValueError("target_id must be a non-empty string.")
+
     if len(guide) > len(target):
         raise ValueError(
             "Guide sequence cannot be longer than target sequence."
         )
 
-    # Encode each base position as a bit. A set bit represents
-    # an occurrence of that base at the corresponding sequence position.
     bases = "ATGC"
     guide_masks = {base: 0 for base in bases}
     target_masks = {base: 0 for base in bases}
@@ -85,6 +73,7 @@ def match_guide_to_target(
             ).bit_count()
             for base in bases
         )
+
         mismatches = len(guide) - matches
         weighted_score = (
             matches * match_score + mismatches * mismatch_score
@@ -119,6 +108,7 @@ def match_guide_to_target(
         f"target positions {best_position}-{end_position}. "
         f"Weighted alignment score: {best_alignment_score}."
     )
+
     scoring_explanation = (
         f"({best_matches} matches * {match_score}) + "
         f"({mismatches} mismatches * {mismatch_score}) = "
@@ -146,17 +136,17 @@ def match_guide_to_target(
         scoring_explanation=scoring_explanation,
     )
 
+
 def match_guide_to_targets(
     guide_sequence: str,
     target_sequences: list[str],
     match_score: float = 1.0,
     mismatch_score: float = 0.0,
     minimum_score: float = None,
+    target_ids: list[str] = None,
 ) -> list[AlignmentResult]:
-    """Match one guide sequence against multiple target sequences.
+    """Match one guide against multiple targets, preserving input order."""
 
-    Returns one AlignmentResult for each target, preserving input order.
-    """
     if isinstance(target_sequences, (str, bytes)):
         raise ValueError("target_sequences must be a list of DNA sequences.")
 
@@ -166,16 +156,40 @@ def match_guide_to_targets(
     if not target_sequences:
         raise ValueError("At least one target sequence is required.")
 
+    if target_ids is not None:
+        if isinstance(target_ids, (str, bytes)):
+            raise ValueError("target_ids must be a list or tuple.")
+
+        if not isinstance(target_ids, (list, tuple)):
+            raise ValueError("target_ids must be a list or tuple.")
+
+        if len(target_ids) != len(target_sequences):
+            raise ValueError(
+                "target_ids length must match target_sequences length."
+            )
+
+        if any(
+            not isinstance(item, str) or not item.strip()
+            for item in target_ids
+        ):
+            raise ValueError("Each target_id must be a non-empty string.")
+
     results = []
 
-    for target_sequence in target_sequences:
+    for index, target_sequence in enumerate(target_sequences):
+        current_target_id = (
+            target_ids[index] if target_ids is not None else None
+        )
+
         result = match_guide_to_target(
             guide_sequence=guide_sequence,
             target_sequence=target_sequence,
             match_score=match_score,
             mismatch_score=mismatch_score,
             minimum_score=minimum_score,
+            target_id=current_target_id,
         )
+
         results.append(result)
 
     return results

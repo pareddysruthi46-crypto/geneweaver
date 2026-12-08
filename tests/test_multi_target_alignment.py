@@ -4,6 +4,33 @@ from alignment.baseline import match_guide_to_targets
 
 
 class TestMultiTargetAlignment(unittest.TestCase):
+    def test_preserves_target_ids(self):
+        results = match_guide_to_targets(
+            "ATGC",
+            ["ATGA", "ATGC"],
+            target_ids=["target-A", "target-B"],
+        )
+
+        self.assertEqual(
+            [result.target_id for result in results],
+            ["target-A", "target-B"],
+        )
+
+    def test_rejects_target_ids_length_mismatch(self):
+        with self.assertRaises(ValueError):
+            match_guide_to_targets(
+                "ATGC",
+                ["ATGA", "ATGC"],
+                target_ids=["only-one"],
+            )
+
+    def test_rejects_empty_target_id(self):
+        with self.assertRaises(ValueError):
+            match_guide_to_targets(
+                "ATGC",
+                ["ATGA"],
+                target_ids=[""],
+            )
 
     def test_returns_one_result_per_target(self):
         results = match_guide_to_targets(
