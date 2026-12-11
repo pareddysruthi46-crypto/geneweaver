@@ -1,33 +1,70 @@
-# CPU and GPU Prototype Benchmark
+﻿# GeneWeaver CPU/GPU Benchmark Results
 
-## Hardware and environment
+## Hardware and software environment
 
-- Operating system: Windows-11-10.0.26300-SP0
-- Python: 3.14.4
-- Processor: Intel64 Family 6 Model 186 Stepping 3, GenuineIntel
-- Graphics device: Intel Iris Xe Graphics (detected in PowerShell)
-- NVIDIA GPU: Not detected in the collected hardware information
+| Component | Details |
+|---|---|
+| OS | Windows 11, build 10.0.26300 |
+| CPU | Intel Core i5-1334U, 13th Gen |
+| Graphics | Intel Iris Xe integrated graphics |
+| GPU driver | 32.0.101.7088 |
+| Python | 3.14.4, 64-bit |
+| Numba | 0.66.0 |
+| PyOpenCL | Not installed |
+| PyTorch | Not installed |
+| CuPy | Not installed |
+| NVIDIA CUDA | Not detected; nvidia-smi unavailable |
 
-## Benchmark configuration
+## Benchmark A: CPU/prototype comparison
 
-- Guide length: 20 bases
-- Target input sizes: 1000, 10000, 50000, 100000 bases
-- Repetitions per measurement: 3
-- Timing statistic: median
-- Correctness: prototype result checked against CPU reference
+Configuration: 20-base guide, deterministic random DNA targets (seed 42), target sizes listed below, 3 repetitions per measurement, median timings. Prototype output is checked against the CPU reference.
 
-## Results
+| Target length (bases) | CPU reference (ms) | Prototype (ms) | Execution device |
+|---:|---:|---:|---|
+| 1,000 | 3.232 | 4.454 | CPU |
+| 10,000 | 25.078 | 22.680 | CPU |
+| 50,000 | 118.342 | 123.757 | CPU |
+| 100,000 | 275.496 | 257.513 | CPU |
 
-| Target bases | CPU reference (ms) | Prototype (ms) | Execution device | Verified |
-|---:|---:|---:|---|---|
-| 1000 | 3.232 | 4.454 | CPU | None |
-| 10000 | 25.078 | 22.680 | CPU | None |
-| 50000 | 118.342 | 123.757 | CPU | None |
-| 100000 | 275.496 | 257.513 | CPU | None |
+These prototype measurements ran on CPU. They are not GPU timings and do not establish GPU acceleration or speedup.
 
-## Notes
+## Benchmark B: recorded profiling run
 
-- Prototype timings use the public comparison function.
-- When OpenCL is available, timings include device/context/program setup.
-- If OpenCL is unavailable, the prototype uses CPU fallback; those timings must not be interpreted as GPU performance.
-- See `benchmarks/results.csv` for detailed results and fallback reasons.
+Configuration recorded in benchmark_results/gpu_benchmark_raw.json: guide length 100 bases, target length 1,800 bases, 1,701 windows, 5 repetitions, batch size 256.
+
+| Metric | Result |
+|---|---:|
+| CPU reference median | 11.6919 ms |
+| CPU fallback median | 11.5714 ms |
+| CPU fallback end-to-end median | 11.8491 ms |
+| Actual GPU runs | 0 |
+| CPU fallback runs | 5 |
+| GPU compute median | Not measured |
+
+All five prototype profiling runs used CPU fallback because PyOpenCL was missing. The recorded fallback reason was `No module named pyopencl`. Reference verification was true for all five fallback runs. The first end-to-end run included a substantial initialization cost; timings are reported as recorded and not interpreted as GPU performance.
+
+## Reproducibility
+
+From the repository root, run:
+
+```powershell
+python benchmarks\benchmark_gpu.py
+```
+
+The script uses a fixed random seed, reports CPU-reference and prototype medians, verifies matching results, and writes benchmarks/results.csv and docs/GPU_BENCHMARK.md.
+
+Raw profiling evidence is retained in benchmark_results/gpu_benchmark_raw.json.
+
+## Interpretation and limitations
+
+- No GPU kernel was executed in the measured environment.
+- Intel Iris Xe hardware was detected, but an Intel GPU backend was not configured or verified.
+- NVIDIA CUDA was unavailable.
+- Prototype timing reflects CPU execution/fallback, not GPU throughput.
+- No GPU speedup claim is supported by these measurements.
+- Results are from one machine and may vary with system load.
+- GPU acceleration should only be reported after a compatible backend is installed, device execution is confirmed, and results are verified against the CPU reference.
+
+## CPU fallback
+
+The application remains usable without a GPU backend. CPU execution is the measured fallback and must be identified as such in benchmark reports.
