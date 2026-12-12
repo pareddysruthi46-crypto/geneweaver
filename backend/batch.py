@@ -1,3 +1,4 @@
+
 """Batch sequence analysis with per-record progress and error reporting."""
 
 from dataclasses import asdict
@@ -62,6 +63,7 @@ def analyze_batch(records, progress_callback=None, config=None):
                 match_score=validated.match_score,
                 mismatch_score=validated.mismatch_score,
                 minimum_score=validated.minimum_score,
+                target_id=str(record_id),
             )
 
             results.append({
@@ -118,4 +120,4 @@ def analyze_batch(records, progress_callback=None, config=None):
         "succeeded": total - failed,
         "failed": failed,
         "results": results,
-    }
+}
