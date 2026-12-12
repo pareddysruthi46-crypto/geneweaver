@@ -1,3 +1,4 @@
+"""Validate and normalize DNA sequence input."""
 def validate_dna_sequence(sequence: str) -> str:
     """Normalize a DNA sequence and reject symbols outside A, T, G and C."""
 

@@ -1,3 +1,4 @@
+"""Parse and read DNA sequences in FASTA format."""
 from dataclasses import dataclass
 from pathlib import Path
 
