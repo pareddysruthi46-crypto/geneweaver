@@ -64,8 +64,37 @@ def _cpu_scores(guide, target):
     return cpu_reference_scores(guide, target)
 
 
+def _opencl_device_metadata(device):
+    """Return explicit, JSON-serializable OpenCL device identity details."""
+    platform = getattr(device, "platform", None)
+
+    def field(obj, name):
+        value = getattr(obj, name, None)
+        return value.strip() if isinstance(value, str) else value
+
+    return {
+        "platform_name": field(platform, "name"),
+        "platform_vendor": field(platform, "vendor"),
+        "device_name": field(device, "name"),
+        "device_vendor": field(device, "vendor"),
+        "device_version": field(device, "version"),
+        "driver_version": field(device, "driver_version"),
+        "device_type": "GPU",
+        "selection_policy": (
+            "lexicographically first GPU by platform name/vendor, "
+            "device name/vendor/version, and driver version"
+        ),
+    }
+
+
 def _select_opencl_gpu(cl):
-    """Select an actual OpenCL GPU device, never an OpenCL CPU device."""
+    """Select a GPU deterministically by reported identity fields.
+
+    OpenCL enumeration order is implementation-dependent, so devices are
+    sorted by stable descriptive fields before selecting the first. If
+    multiple devices report identical fields, their physical identity
+    cannot be distinguished portably by this policy.
+    """
     gpu_devices = []
 
     for platform in cl.get_platforms():
@@ -80,7 +109,22 @@ def _select_opencl_gpu(cl):
     if not gpu_devices:
         raise RuntimeError("No OpenCL GPU devices found.")
 
-    return gpu_devices[0]
+    def sort_key(device):
+        metadata = _opencl_device_metadata(device)
+        keys = (
+            "platform_name",
+            "platform_vendor",
+            "device_name",
+            "device_vendor",
+            "device_version",
+            "driver_version",
+        )
+        return tuple(
+            (metadata[key] or "").casefold()
+            for key in keys
+        )
+
+    return sorted(gpu_devices, key=sort_key)[0]
 
 
 def _opencl_scores(guide, target, batch_size=DEFAULT_BATCH_SIZE):

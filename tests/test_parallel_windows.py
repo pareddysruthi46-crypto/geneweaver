@@ -1,9 +1,12 @@
 import unittest
+from types import SimpleNamespace
 from unittest.mock import patch
 
 from gpu.parallel_windows import (
     compare_sequence_windows,
     cpu_reference_scores,
+    _select_opencl_gpu,
+    _opencl_device_metadata,
 )
 
 
@@ -265,3 +268,49 @@ class TestParallelSequenceWindows(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestOpenCLDeviceSelection(unittest.TestCase):
+    def test_selection_is_independent_of_enumeration_order(self):
+        platform = SimpleNamespace(name="Platform", vendor="Vendor")
+
+        def make_device(name):
+            return SimpleNamespace(
+                name=name,
+                vendor="GPU Vendor",
+                version="OpenCL 3.0",
+                driver_version="1.0",
+                platform=platform,
+            )
+
+        gpu_z = make_device("Z GPU")
+        gpu_a = make_device("A GPU")
+        platform.get_devices = lambda device_type: [gpu_z, gpu_a]
+        fake_cl = SimpleNamespace(
+            get_platforms=lambda: [platform],
+            device_type=SimpleNamespace(GPU=1),
+        )
+
+        self.assertIs(_select_opencl_gpu(fake_cl), gpu_a)
+
+        platform.get_devices = lambda device_type: [gpu_a, gpu_z]
+        self.assertIs(_select_opencl_gpu(fake_cl), gpu_a)
+
+    def test_metadata_includes_platform_and_driver(self):
+        platform = SimpleNamespace(name="Test Platform", vendor="Platform Vendor")
+        device = SimpleNamespace(
+            name="Test GPU",
+            vendor="Device Vendor",
+            version="OpenCL 3.0",
+            driver_version="Driver 123",
+            platform=platform,
+        )
+
+        metadata = _opencl_device_metadata(device)
+
+        self.assertEqual(metadata["platform_name"], "Test Platform")
+        self.assertEqual(metadata["platform_vendor"], "Platform Vendor")
+        self.assertEqual(metadata["device_name"], "Test GPU")
+        self.assertEqual(metadata["device_vendor"], "Device Vendor")
+        self.assertEqual(metadata["driver_version"], "Driver 123")
+        self.assertEqual(metadata["device_type"], "GPU")
